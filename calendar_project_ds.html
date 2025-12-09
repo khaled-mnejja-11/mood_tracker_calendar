@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mood Tracker — Liquid Glass UI Pro</title>
+
+<!-- partie bootsrap w js chart -->
+<link href="bootstrap-5.0.2-dist/bootstrap-5.0.2-dist/css/bootstrap.min.css" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+
+<style>
+:root {
+  --bg-gradient: linear-gradient(135deg, #cfd9df, #e2ebf0);
+  --glass-light: rgba(255,255,255,0.25);
+  --glass-dark: rgba(20,28,48,0.4);
+  --accent-happy: linear-gradient(135deg,#ffe27a,#ffd60a);
+  --accent-sad: linear-gradient(135deg,#74c0fc,#4a90e2);
+  --accent-stress: linear-gradient(135deg,#ff8787,#ff4c4c);
+  --accent-neutral: linear-gradient(135deg,#d9d9d9,#b0b0b0);
+  --text-light: #0b132b;
+  --text-dark: #e6fef9;
+  --radius: 20px;
+}
+body {
+  margin:0; font-family: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  background: var(--bg-gradient); color: var(--text-light); padding:20px;
+  transition: background .3s, color .3s;
+}
+body.night { background:#121827; color: var(--text-dark); }
+header.app-header{ display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+header .title{ font-weight:700; font-size:1.5rem; }
+
+.app{ display:grid; grid-template-columns: 2fr 1fr 1fr; gap:24px; max-width:1300px; margin:0 auto; }
+.card, .stats-card, .mood-btn{ background: var(--glass-light); backdrop-filter: blur(14px); border-radius: var(--radius); border:1px solid rgba(255,255,255,0.15); box-shadow:0 8px 30px rgba(0,0,0,0.1); transition: all .3s ease; }
+body.night .card, body.night .stats-card{ background: var(--glass-dark); color: var(--text-dark); }
+
+.calendar{ display:grid; grid-template-columns: repeat(7,1fr); gap:12px; }
+.day{ height:60px; display:grid; place-items:center; border-radius:14px; font-weight:600; cursor:pointer; transition: transform .25s, box-shadow .25s; background: var(--glass-light); }
+.day:hover{ transform: translateY(-4px); box-shadow:0 10px 30px rgba(91,192,190,0.25); }
+.day.today{ border:2px solid #5bc0be; }
+.day.happy{ background: var(--accent-happy); color:#111; }
+.day.sad{ background: var(--accent-sad); color:#fff; }
+.day.stress{ background: var(--accent-stress); color:#fff; }
+.day.neutral{ background: var(--accent-neutral); color:#111; }
+.day.disabled{ opacity:0.5; cursor:not-allowed; }
+
+.mini-day{ width:32px; height:32px; display:grid; place-items:center; border-radius:6px; font-size:.8rem; border:1px solid rgba(0,0,0,.05);}
+.mini-day.today{border:2px solid #5bc0be;}
+.mini-day.happy{background:#ffe27a;} .mini-day.sad{background:#74c0fc;color:#fff;}
+.mini-day.stress{background:#ff8787;color:#fff;} .mini-day.neutral{background:#d9d9d9;}
+.mini-day.disabled{opacity:0.5;cursor:not-allowed;}
+
+.stats-block{ display:flex; flex-direction:column; gap:16px; }
+.stats-card{ padding:16px; display:flex; flex-direction:column; border-radius:var(--radius); }
+
+.mood-btn{ width:72px; height:72px; font-size:28px; display:grid; place-items:center; cursor:pointer; border:none; box-shadow:0 8px 20px rgba(2,6,23,0.06);}
+.mood-btn.active{ transform:scale(1.1); border:2px solid #5bc0be; }
+
+.notes-sidebar{ max-height:500px; overflow-y:auto; }
+
+.muted{color:rgba(15,23,42,0.55);}
+body.night .muted{color:rgba(230,255,249,0.55);}
+
+.day:not(.disabled):hover,.mini-day:not(.disabled):hover{ transform: translateY(-3px); box-shadow:0 8px 20px rgba(0,0,0,0.2);}
+@media (max-width: 1100px){ .app{ grid-template-columns: 1fr; } header.app-header{ flex-direction:column; align-items:flex-start; gap:8px;} .calendar{ gap:8px; } }
+@media (max-width: 600px){ .day{ min-height:56px; font-size:0.9rem; } .mini-day{ width:30px; height:30px; } }
+</style>
+</head>
+<body>
+<div class="container-lg">
+  <header class="app-header mb-3">
+    <div class="title">Mood Tracker Pro</div>
+    <div class="d-flex gap-2 align-items-center">
+      <button id="themeBtn" class="btn btn-sm btn-outline-primary">Night</button>
+      <button id="resetBtn" class="btn btn-sm btn-danger">Réinitialiser</button>
+      <button id="exportBtn" class="btn btn-sm btn-outline-secondary">Exporter JSON</button>
+      <input id="importFile" type="file" accept="application/json" style="display:none">
+      <button id="importBtn" class="btn btn-sm btn-outline-secondary">Importer</button>
+    </div>
+  </header>
+
+  <main class="app">
+    <!-- partie mta3 calendar kbira w sghira -->
+    <section class="card p-3">
+      <div class="d-flex justify-content-between mb-2">
+        <button id="prevMonth" class="btn btn-sm btn-outline-primary">&lt; Précédent</button>
+        <div id="currentMonth" class="fw-bold"></div>
+        <button id="nextMonth" class="btn btn-sm btn-outline-primary">Suivant &gt;</button>
+      </div>
+      <div class="calendar-weekdays d-flex justify-content-between text-center fw-bold mb-1">
+        <div>Lun</div><div>Mar</div><div>Mer</div><div>Jeu</div><div>Ven</div><div>Sam</div><div>Dim</div>
+      </div>
+      <div id="calendarGrid" class="calendar mb-3"></div>
+
+      <h6>Mini Calendrier</h6>
+      <div id="miniCalendar" class="d-flex flex-wrap gap-1"></div>
+
+      <h6 class="mt-3">Résumé AI</h6>
+      <p id="aiSummary" class="muted small"></p>
+
+      <select id="filterMood" class="form-select form-select-sm mt-2 mb-2">
+        <option value="">Tous</option>
+        <option value="happy">Heureux</option>
+        <option value="sad">Triste</option>
+        <option value="stress">Stressé</option>
+        <option value="neutral">Neutre</option>
+      </select>
+    </section>
+
+    <!-- partie mta3 l statistics w charts -->
+    <aside class="stats-block">
+      <div class="stats-card"><h6>Bar Chart</h6><canvas id="statsChart" height="180"></canvas></div>
+      <div class="stats-card"><h6>Pie Chart</h6><canvas id="pieChart" height="180"></canvas></div>
+      <div class="stats-card"><h6>Trend Line</h6><canvas id="trendChart" height="180"></canvas></div>
+      <div class="stats-card">
+        <h6>XP / Streak / Weekly</h6>
+        <input id="weekGoal" class="form-control form-control-sm mb-2" type="number" min="1" placeholder="Objectif jours heureux">
+        <button id="saveGoalBtn" class="btn btn-sm btn-success mb-2">Enregistrer</button>
+        <div class="progress mb-2"><div id="weekProgress" class="progress-bar" style="width:0%">0%</div></div>
+        <div id="weekMsg" class="muted small"></div>
+        <div id="streakMsg" class="muted small mt-1"></div>
+        <div id="xpDisplay" class="muted small mt-1"></div>
+      </div>
+    </aside>
+
+    <!-- partie mta3 l notes li 3la jnab -->
+    <aside class="notes-sidebar card p-3">
+      <h6>Notes</h6>
+      <ul id="notesList" class="list-group list-group-flush"></ul>
+    </aside>
+  </main>
+</div>
+
+<!-- partie mta3 mood modal -->
+<div class="modal fade" id="moodModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content p-3">
+      <h5 id="modalLabel">Choisissez votre humeur</h5>
+      <div class="d-flex justify-content-around mb-3">
+        <button class="mood-btn" data-mood="happy">😊</button>
+        <button class="mood-btn" data-mood="stress">😖</button>
+        <button class="mood-btn" data-mood="sad">😢</button>
+        <button class="mood-btn" data-mood="neutral">😐</button>
+      </div>
+      <textarea id="noteInput" class="form-control mb-2" rows="2" placeholder="Ajouter une note..."></textarea>
+      <div class="d-flex justify-content-end gap-2">
+        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Annuler</button>
+        <button id="saveMoodBtn" class="btn btn-sm btn-primary">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="bootstrap-5.0.2-dist/bootstrap-5.0.2-dist/js/bootstrap.bundle.min.js"></script>
+<script>
+/* partie mta3 stockage */
+const STORAGE_KEY='mood_v3', THEME_KEY='mood_theme', WEEK_GOAL_KEY='mood_week_goal';
+let data=JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}');
+const today=new Date(); today.setHours(0,0,0,0);
+let currentEditKey=null, statsChart=null, pieChart=null, trendChart=null;
+let currentMonth=new Date(today.getFullYear(),today.getMonth(),1);
+
+function pad(n){return String(n).padStart(2,'0');}
+function dateKey(d){return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;}
+function moodEmoji(m){return ({happy:'😊',sad:'😢',stress:'😖',neutral:'😐'})[m]||'';}
+
+/* partie mta3 calendar */
+function renderCalendar(){
+  const container=document.getElementById('calendarGrid'); container.innerHTML='';
+  const year=currentMonth.getFullYear(), month=currentMonth.getMonth();
+  const totalDays=new Date(year, month+1,0).getDate();
+  const firstDay=new Date(year,month,1).getDay();
+  document.getElementById('currentMonth').textContent=currentMonth.toLocaleString('fr-FR',{month:'long', year:'numeric'});
+
+  // layemet lfergha
+  for(let i=1;i<(firstDay||7);i++){ const el=document.createElement('div'); el.className='day disabled'; container.appendChild(el); }
+  for(let d=1;d<=totalDays;d++){
+    const dayEl=document.createElement('div'); dayEl.className='day';
+    const date=new Date(year,month,d); const key=dateKey(date);
+    const entry=data[key]; dayEl.textContent=entry?.mood?moodEmoji(entry.mood):d;
+    if(entry?.mood) dayEl.classList.add(entry.mood);
+    if(date.getTime()===today.getTime()) dayEl.classList.add('today'); else dayEl.classList.add('disabled');
+
+    if(date.getTime()===today.getTime()) dayEl.addEventListener('click',()=>openMoodModal(key,date));
+    container.appendChild(dayEl);
+  }
+  renderMiniCalendar(); renderStats(); renderWeekProgress(); updateStreakUI(); renderNotes(); renderAISummary(); renderTrend();
+}
+document.getElementById('prevMonth').addEventListener('click',()=>{ currentMonth.setMonth(currentMonth.getMonth()-1); renderCalendar(); });
+document.getElementById('nextMonth').addEventListener('click',()=>{ currentMonth.setMonth(currentMonth.getMonth()+1); renderCalendar(); });
+
+/* partie mta3 l modal */
+const moodModalEl=document.getElementById('moodModal'), moodModal=new bootstrap.Modal(moodModalEl);
+function openMoodModal(key,dateObj){
+  currentEditKey=key;
+  document.getElementById('modalLabel').textContent=`Humeur — ${dateObj.toLocaleDateString('fr-FR',{weekday:'long', day:'numeric', month:'long'})}`;
+  const entry=data[key]||{mood:null,note:''}; document.getElementById('noteInput').value=entry.note||'';
+  moodModalEl.querySelectorAll('.mood-btn').forEach(b=>b.classList.remove('active','border','border-2'));
+  if(entry.mood){ const btn=moodModalEl.querySelector(`.mood-btn[data-mood="${entry.mood}"]`); if(btn) btn.classList.add('active','border','border-2'); }
+  moodModal.show();
+}
+moodModalEl.querySelectorAll('.mood-btn').forEach(btn=>btn.addEventListener('click',()=>{ moodModalEl.querySelectorAll('.mood-btn').forEach(b=>b.classList.remove('active','border','border-2')); btn.classList.add('active','border','border-2'); }));
+document.getElementById('saveMoodBtn').addEventListener('click',()=>{
+  const active=moodModalEl.querySelector('.mood-btn.active'); if(!active){ alert('Sélectionnez une humeur.'); return; }
+  const mood=active.dataset.mood, note=document.getElementById('noteInput').value.trim();
+  data[currentEditKey]={mood,note,savedAt:new Date().toISOString()}; localStorage.setItem(STORAGE_KEY,JSON.stringify(data)); moodModal.hide(); renderCalendar();
+});
+
+/* partie mta3 l mini calendar */
+function renderMiniCalendar(){
+  const mini=document.getElementById('miniCalendar'); mini.innerHTML='';
+  const year=currentMonth.getFullYear(), month=currentMonth.getMonth();
+  const totalDays=new Date(year,month+1,0).getDate();
+  for(let d=1; d<=totalDays; d++){
+    const day=new Date(year,month,d); const key=dateKey(day); const entry=data[key];
+    const el=document.createElement('div'); el.className='mini-day'; el.textContent=entry?.mood?moodEmoji(entry.mood):d;
+    if(entry?.mood) el.classList.add(entry.mood);
+    if(entry?.note) el.title=entry.note;
+    if(day.getTime()<=today.getTime()){ el.style.cursor='pointer'; el.addEventListener('click',()=>openMoodModal(key,day)); if(day.getTime()===today.getTime()) el.classList.add('today'); }
+    else el.classList.add('disabled'); mini.appendChild(el);
+  }
+}
+
+/* partie mta3 l stats */
+function renderStats(){
+  const counts={happy:0,stress:0,sad:0,neutral:0};
+  Object.values(data).forEach(e=>{ if(e.mood) counts[e.mood]=(counts[e.mood]||0)+1; });
+
+  const ctx=document.getElementById('statsChart').getContext('2d'); if(statsChart) statsChart.destroy();
+  statsChart=new Chart(ctx,{type:'bar',data:{labels:['Heureux','Stressé','Triste','Neutre'],datasets:[{data:[counts.happy,counts.stress,counts.sad,counts.neutral],backgroundColor:['#ffe27a','#ff8787','#74c0fc','#d9d9d9'],borderRadius:8}]},options:{responsive:true,plugins:{legend:{display:false}}}});
+
+  const ctx2=document.getElementById('pieChart').getContext('2d'); if(pieChart) pieChart.destroy();
+  pieChart=new Chart(ctx2,{type:'pie',data:{labels:['Heureux','Stressé','Triste','Neutre'],datasets:[{data:[counts.happy,counts.stress,counts.sad,counts.neutral],backgroundColor:['#ffe27a','#ff8787','#74c0fc','#d9d9d9']}]},options:{responsive:true}});
+}
+
+/* partie mta3 l trends */
+function renderTrend(){
+  const ctx=document.getElementById('trendChart').getContext('2d'); if(trendChart) trendChart.destroy();
+  const keys=Object.keys(data).sort(); const labels=[], trend=[];
+  keys.forEach(k=>{ labels.push(k); trend.push(data[k].mood==='happy'?4:data[k].mood==='stress'?3:data[k].mood==='sad'?2:1); });
+  trendChart=new Chart(ctx,{type:'line',data:{labels,datasets:[{label:'Mood',data:trend,borderColor:'#5bc0be',tension:0.3,fill:false}]},options:{scales:{y:{min:0,max:4}}}});
+}
+
+/* partie mta3 streaks kol jm3a */
+document.getElementById('saveGoalBtn').addEventListener('click',()=>{ const n=Number(document.getElementById('weekGoal').value); if(!n||n<=0){alert('Entrez un nombre valide'); return;} localStorage.setItem(WEEK_GOAL_KEY,n); renderWeekProgress(); });
+function renderWeekProgress(){
+  const goal=Number(localStorage.getItem(WEEK_GOAL_KEY)||7);
+  const weekStart=new Date(); weekStart.setDate(today.getDate()-(today.getDay()?today.getDay()-1:6));
+  let happyCount=0;
+  for(let i=0;i<7;i++){ const key=dateKey(new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+i)); if(data[key]?.mood==='happy') happyCount++; }
+  const pct=Math.min(100,Math.round((happyCount/goal)*100));
+  document.getElementById('weekProgress').style.width=pct+'%'; document.getElementById('weekProgress').textContent=pct+'%';
+  document.getElementById('weekMsg').textContent=`Objectif: ${goal} jours heureux | Cette semaine: ${happyCount}`;
+  document.getElementById('xpDisplay').textContent=`XP: ${happyCount*10} | Niveau: ${Math.floor(happyCount*10/100)}`;
+}
+function updateStreakUI(){
+  let keys=Object.keys(data).sort(), streak=0;
+  for(let i=keys.length-1;i>=0;i--){ if(data[keys[i]].mood==='happy'){ streak++; } else break; }
+  document.getElementById('streakMsg').textContent=`Série de jours heureux consécutifs: ${streak}`;
+}
+
+/* les notes */
+function renderNotes(){
+  const list=document.getElementById('notesList'); list.innerHTML='';
+  Object.entries(data).forEach(([key,entry])=>{
+    if(entry.note){ const li=document.createElement('li'); li.className='list-group-item'; li.textContent=`${key}: ${entry.note} (${entry.mood?moodEmoji(entry.mood):''})`; list.appendChild(li); }
+  });
+}
+
+/* l summary */
+function renderAISummary(){
+  const counts={happy:0,sad:0,stress:0,neutral:0};
+  Object.values(data).forEach(e=>{ if(e.mood) counts[e.mood]++; });
+  const summary=`Ce mois-ci: heureux ${counts.happy}, stressé ${counts.stress}, triste ${counts.sad}, neutre ${counts.neutral}.`;
+  document.getElementById('aiSummary').textContent=summary;
+}
+
+/* l filter de recherche */
+document.getElementById('filterMood').addEventListener('change', e=>{
+  const filter=e.target.value;
+  document.querySelectorAll('.day').forEach(day=>{
+    if(filter && !day.classList.contains(filter) && !day.classList.contains('today')) day.style.opacity='0.3';
+    else day.style.opacity='1';
+  });
+});
+
+/* l exportation w import w reset */
+document.getElementById('exportBtn').addEventListener('click',()=>{ const a=document.createElement('a'); a.href='data:text/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data)); a.download='mood_data.json'; a.click(); });
+document.getElementById('importBtn').addEventListener('click',()=>{ document.getElementById('importFile').click(); });
+document.getElementById('importFile').addEventListener('change', e=>{
+  const file=e.target.files[0]; if(!file)return;
+  const reader=new FileReader(); reader.onload=()=>{ try{ data=JSON.parse(reader.result); localStorage.setItem(STORAGE_KEY,JSON.stringify(data)); renderCalendar(); }catch(err){alert('Fichier invalide');} };
+  reader.readAsText(file);
+});
+document.getElementById('resetBtn').addEventListener('click',()=>{ if(confirm('Tout supprimer?')){ data={}; localStorage.removeItem(STORAGE_KEY); renderCalendar(); }});
+
+/* l theme */
+const themeBtn=document.getElementById('themeBtn');
+themeBtn.addEventListener('click',()=>{ document.body.classList.toggle('night'); themeBtn.textContent=document.body.classList.contains('night')?'Day':'Night'; });
+if(localStorage.getItem(THEME_KEY)==='night'){ document.body.classList.add('night'); themeBtn.textContent='Day'; }
+
+/* l notifs */
+if('Notification' in window && Notification.permission!=='granted') Notification.requestPermission();
+if(Notification.permission==='granted') new Notification("Mood Tracker","N'oubliez pas de noter votre humeur aujourd'hui !");
+
+/* l initialisation */
+renderCalendar();
+</script>
+</body>
+</html>
